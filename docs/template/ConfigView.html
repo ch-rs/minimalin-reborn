@@ -425,15 +425,13 @@
     weatherVariableSource: function(){
       return [
         { label: "Current Temp", value: 0 },
-        { label: "Apparent Temp", value: 1 },
-        { label: "Sunset", value: 2 }
+        { label: "Apparent Temp", value: 1 }
       ];
     },
     weatherPreviewText: function(){
       switch(this.get('weather_variable')){
-        case 2:
-          return this.get('military_time') ? "18:34" : "6:34";
         case 1:
+          return "18°";
         default:
           return "18°";
       }

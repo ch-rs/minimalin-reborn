@@ -38,8 +38,7 @@ var Weather = function (pebble) {
 
   var WeatherVariable = {
     CURRENT_TEMPERATURE: 0,
-    APPARENT_TEMPERATURE: 1,
-    SUNSET: 2
+    APPARENT_TEMPERATURE: 1
   };
 
   var getWeatherVariable = function () {
@@ -47,7 +46,7 @@ var Weather = function (pebble) {
     if (typeof config.weather_variable !== 'number') {
       return WeatherVariable.CURRENT_TEMPERATURE;
     }
-    if (config.weather_variable < WeatherVariable.CURRENT_TEMPERATURE || config.weather_variable > WeatherVariable.SUNSET) {
+    if (config.weather_variable < WeatherVariable.CURRENT_TEMPERATURE || config.weather_variable > WeatherVariable.APPARENT_TEMPERATURE) {
       return WeatherVariable.CURRENT_TEMPERATURE;
     }
     return config.weather_variable;
@@ -72,23 +71,41 @@ var Weather = function (pebble) {
   };
 
   var buildUrl = function (latitude, longitude, weatherVariable) {
-    var url = BASE_URL + '?latitude=' + latitude + '&longitude=' + longitude + '&forecast_days=1&timezone=auto';
-    var currentVars = ['weather_code', 'is_day'];
-    if (weatherVariable === WeatherVariable.SUNSET) {
-      url += '&daily=sunset';
-    } else if (weatherVariable === WeatherVariable.APPARENT_TEMPERATURE) {
-      currentVars.unshift('apparent_temperature');
+    var url = BASE_URL + '?latitude=' + latitude + '&longitude=' + longitude + '&forecast_days=1&forecast_hours=2&timezone=auto';
+    var hourlyVars = ['weather_code', 'is_day'];
+    if (weatherVariable === WeatherVariable.APPARENT_TEMPERATURE) {
+      hourlyVars.unshift('apparent_temperature');
     } else {
-      currentVars.unshift('temperature_2m');
+      hourlyVars.unshift('temperature_2m');
     }
-    url += '&current=' + currentVars.join(',');
+    url += '&hourly=' + hourlyVars.join(',');
     return url;
   };
 
-  var parseSunsetMinutes = function (sunsetIso) {
-    var match = /T(\d{2}):(\d{2})/.exec(sunsetIso || '');
-    if (!match) return -1;
-    return parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+  var weatherCodePriority = function(code) {
+    if (code >= 95) return 6; // Thunderstorm
+    if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return 5; // Rain
+    if (code >= 51 && code <= 57) return 4; // Drizzle
+    if ((code >= 71 && code <= 77) || (code >= 85 && code <= 86)) return 3; // Snow
+    if (code >= 45 && code <= 48) return 2; // Fog
+    if (code === 3 || code === 2) return 1; // Clouds
+    return 0; // Clear/other
+  };
+
+  // Pick icon from the next 2 hours, prioritizing "worse" weather (e.g. rain over clear).
+  var pickIconIndex = function(codes) {
+    var end = Math.min(2, codes.length);
+    var bestIndex = 0;
+    var bestPriority = -1;
+    for (var i = 0; i < end; i++) {
+      var code = Number(codes[i]);
+      var priority = weatherCodePriority(code);
+      if (priority > bestPriority) {
+        bestPriority = priority;
+        bestIndex = i;
+      }
+    }
+    return bestIndex;
   };
 
   var fetchWeather = function (latitude, longitude) {
@@ -102,14 +119,31 @@ var Weather = function (pebble) {
       if (req.readyState === 4) {
         if (req.status === 200) {
           var response = JSON.parse(req.responseText);
-          var icon = wmoToIcon(response.current.weather_code, response.current.is_day);
+          var hourly = response.hourly || {};
+          var weatherCodes = hourly.weather_code || [];
+          var isDayValues = hourly.is_day || [];
+          if (weatherCodes.length === 0 || isDayValues.length === 0) {
+            Pebble.sendAppMessage({ 'AppKeyWeatherFailed': 1 });
+            return;
+          }
+          var iconIndex = pickIconIndex(weatherCodes);
+          var icon = wmoToIcon(Number(weatherCodes[iconIndex]), Number(isDayValues[iconIndex]) === 1);
+          var valueIndex = weatherCodes.length > 1 ? 1 : 0;
           var valuePrimary = 0;
           if (weatherVariable === WeatherVariable.APPARENT_TEMPERATURE) {
-            valuePrimary = Math.round(response.current.apparent_temperature);
-          } else if (weatherVariable === WeatherVariable.SUNSET) {
-            valuePrimary = parseSunsetMinutes(response.daily.sunset[0]);
+            var apparent = hourly.apparent_temperature || [];
+            if (apparent.length === 0) {
+              Pebble.sendAppMessage({ 'AppKeyWeatherFailed': 1 });
+              return;
+            }
+            valuePrimary = Math.round(Number(apparent[valueIndex]));
           } else {
-            valuePrimary = Math.round(response.current.temperature_2m);
+            var temperature = hourly.temperature_2m || [];
+            if (temperature.length === 0) {
+              Pebble.sendAppMessage({ 'AppKeyWeatherFailed': 1 });
+              return;
+            }
+            valuePrimary = Math.round(Number(temperature[valueIndex]));
           }
           var data = {
             'AppKeyWeatherIcon': icon,
@@ -161,7 +195,7 @@ Pebble.addEventListener('ready', function (e) {
 
 
 Pebble.addEventListener('showConfiguration', function() {
-  var URL = 'https://lanrat.github.io/minimalin-reborn/';
+  var URL = 'http://192.168.0.211:8080';
   var config = Config('config');
   var params = config.load();
   params.platform = Pebble.getActiveWatchInfo().platform;

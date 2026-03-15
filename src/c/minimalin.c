@@ -385,20 +385,6 @@ static void weather_info_update_proc(TextBlock * block){
         snprintf(info_buffer, sizeof(info_buffer), "%c%d°", icon, converted_temp);
         break;
       }
-      case WeatherVariableSunset: {
-        const int total_minutes = weather.value_primary;
-        if(total_minutes >= 0){
-          const int hour_24 = total_minutes / 60;
-          const int minute = total_minutes % 60;
-          if(config_get_bool(config, ConfigKeyMilitaryTime)){
-            snprintf(info_buffer, sizeof(info_buffer), "%c%d:%02d", icon, hour_24, minute);
-          }else{
-            const int hour_12 = hour_24 % 12 == 0 ? 12 : hour_24 % 12;
-            snprintf(info_buffer, sizeof(info_buffer), "%c%d:%02d", icon, hour_12, minute);
-          }
-        }
-        break;
-      }
       default:
         snprintf(info_buffer, sizeof(info_buffer), "%c%d°", icon, weather.value_primary);
         break;

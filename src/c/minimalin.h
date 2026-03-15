@@ -4,8 +4,7 @@ typedef enum { NoIcon = 0, Bluetooth , Heart } BluetoothIcon;
 typedef enum { Celsius = 0, Fahrenheit } TemperatureUnit;
 typedef enum {
   WeatherVariableCurrentTemperature = 0,
-  WeatherVariableApparentTemperature,
-  WeatherVariableSunset
+  WeatherVariableApparentTemperature
 } WeatherVariable;
 
 typedef enum {
